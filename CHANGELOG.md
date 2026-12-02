@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Pin `pyannote/speaker-diarization-community-1` to commit `3533c8cf` in the scripts that load it, because loading the pipeline unpickles its checkpoints. `scripts/export_models.py` now reads the PLDA parameters from that commit's `plda/xvec_transform.npz` and `plda/plda.npz` without pickle, instead of unpickling every `.npz` blob in `~/.cache/huggingface/hub`; it also finds them under `HF_HOME`, and fails instead of skipping PLDA when they are missing. The exported PLDA files are byte-identical to the ones in `avencera/speakrs-models`
+
 ## [0.8.1] - 2026-11-23
 
 - Add `DiarizationResult::speaker_centroids` and `SpeakerCentroid`, for matching speakers across recordings: each speaker label in `segments` and `exclusive_segments` gets the L2-normalised mean of the chunk embeddings clustered into it, skipping unassigned slots and non-finite embeddings, with the number of embeddings averaged and the speaker's speech seconds in `segments`. Only labels in `segments` get a centroid, and one gets none when no finite embedding went into its cluster or its embeddings average to zero

@@ -1,7 +1,8 @@
 # /// script
 # requires-python = ">=3.10"
 # dependencies = [
-#     "pyannote.audio>=3.3",
+#     "huggingface-hub",
+#     "pyannote.audio>=4.0",
 #     "torch>=2.6",
 #     "numpy",
 #     "onnx",
@@ -33,6 +34,10 @@ import torch.nn.functional as F
 from torchaudio.compliance.kaldi import get_mel_banks
 
 os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
+
+PIPELINE_ID = "pyannote/speaker-diarization-community-1"
+# loading the pipeline unpickles its checkpoints, so load only this commit
+PIPELINE_REVISION = "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee"
 
 
 def simplify_onnx_graph(path: str, inputs: dict[str, np.ndarray]) -> float:
@@ -146,29 +151,14 @@ def simplify_onnx_graph(path: str, inputs: dict[str, np.ndarray]) -> float:
 
 def main() -> None:
     models_dir = sys.argv[1]
-    token = os.environ.get("HF_TOKEN")
     os.makedirs(models_dir, exist_ok=True)
 
     print("Loading community-1 pipeline...")
     from pyannote.audio import Pipeline
 
-    from_pretrained: Any = Pipeline.from_pretrained
-    if token:
-        try:
-            pipeline = from_pretrained(
-                "pyannote/speaker-diarization-community-1", token=token
-            )
-        except TypeError:
-            try:
-                legacy_kwargs: dict[str, Any] = {"use_auth_token": token}
-                pipeline = from_pretrained(
-                    "pyannote/speaker-diarization-community-1",
-                    **legacy_kwargs,
-                )
-            except TypeError:
-                pipeline = from_pretrained("pyannote/speaker-diarization-community-1")
-    else:
-        pipeline = from_pretrained("pyannote/speaker-diarization-community-1")
+    pipeline = Pipeline.from_pretrained(
+        PIPELINE_ID, revision=PIPELINE_REVISION, token=os.environ.get("HF_TOKEN")
+    )
     assert pipeline is not None
     pipeline.to(torch.device("cpu"))
 
@@ -571,33 +561,18 @@ def export_multi_mask_model(
 
 
 def export_plda(models_dir: str) -> None:
-    """Extract PLDA params from the cached pipeline blobs"""
+    """Extract PLDA params from the pipeline's PLDA files"""
+    from huggingface_hub import hf_hub_download
+
     print("Extracting PLDA params...")
-    blobs_dir = os.path.expanduser(
-        "~/.cache/huggingface/hub/"
-        "models--pyannote--speaker-diarization-community-1/blobs"
-    )
-
-    if not os.path.isdir(blobs_dir):
-        print("  Pipeline cache not found, skipping PLDA extraction")
-        return
-
-    for blob in sorted(os.listdir(blobs_dir)):
-        blob_path = os.path.join(blobs_dir, blob)
-        try:
-            with open(blob_path, "rb") as f:
-                magic = f.read(2)
-                f.seek(0)
-                if magic == b"PK":
-                    data = np.load(f, allow_pickle=True)
-                    if hasattr(data, "files"):
-                        for name in data.files:
-                            arr = data[name]
-                            out = os.path.join(models_dir, f"plda_{name}.npy")
-                            np.save(out, arr)
-                            print(f"  plda_{name}.npy: shape={arr.shape}")
-        except Exception:
-            pass
+    for filename in ("plda/xvec_transform.npz", "plda/plda.npz"):
+        path = hf_hub_download(PIPELINE_ID, filename, revision=PIPELINE_REVISION)
+        with np.load(path) as data:
+            for name in data.files:
+                arr = data[name]
+                out = os.path.join(models_dir, f"plda_{name}.npy")
+                np.save(out, arr)
+                print(f"  plda_{name}.npy: shape={arr.shape}")
 
 
 if __name__ == "__main__":

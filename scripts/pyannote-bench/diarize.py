@@ -148,7 +148,10 @@ def main() -> None:
     )
 
     pipeline = Pipeline.from_pretrained(
-        "pyannote/speaker-diarization-community-1", token=token
+        "pyannote/speaker-diarization-community-1",
+        # loading the pipeline unpickles its checkpoints, so load only this commit
+        revision="3533c8cf8e369892e6b79ff1bf80f7b0286a54ee",
+        token=token,
     )
     assert pipeline is not None
     pipeline.to(device)
