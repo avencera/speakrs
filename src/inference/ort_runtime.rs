@@ -261,27 +261,17 @@ impl OrtRuntimeLoader {
             })
     }
 
+    // the executable's directory and its parent, never the current directory: a program can
+    // start in a directory that someone else can write
     fn candidate_paths(&self) -> Vec<PathBuf> {
-        let mut candidates = Vec::new();
-
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(exe_dir) = exe.parent()
-        {
-            candidates.push(exe_dir.join(self.library_name));
-            if let Some(parent) = exe_dir.parent() {
-                candidates.push(parent.join(self.library_name));
-            }
-        }
-
-        if let Ok(cwd) = std::env::current_dir() {
-            candidates.push(cwd.join(self.library_name));
-            candidates.push(cwd.join("target/debug").join(self.library_name));
-            candidates.push(cwd.join("target/debug/deps").join(self.library_name));
-            candidates.push(cwd.join("target/release").join(self.library_name));
-            candidates.push(cwd.join("target/release/deps").join(self.library_name));
-        }
-
-        dedup_paths(candidates)
+        let Ok(exe) = std::env::current_exe() else {
+            return Vec::new();
+        };
+        exe.ancestors()
+            .skip(1)
+            .take(2)
+            .map(|dir| dir.join(self.library_name))
+            .collect()
     }
 
     fn validate_library(&self, path: &Path) -> Result<(), DynamicRuntimeError> {
@@ -357,21 +347,6 @@ impl OrtRuntimeLoader {
 }
 
 #[cfg(all(
-    feature = "migraphx",
-    feature = "load-dynamic",
-    not(target_arch = "wasm32")
-))]
-fn dedup_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    let mut unique = Vec::with_capacity(paths.len());
-    for path in paths {
-        if !unique.contains(&path) {
-            unique.push(path);
-        }
-    }
-    unique
-}
-
-#[cfg(all(
     test,
     feature = "migraphx",
     feature = "load-dynamic",
@@ -406,5 +381,21 @@ mod tests {
                 None => std::env::remove_var("ORT_DYLIB_PATH"),
             }
         }
+    }
+
+    #[test]
+    fn dynamic_runtime_is_searched_only_next_to_the_executable() {
+        let loader = OrtRuntimeLoader::new();
+        let exe = std::env::current_exe().expect("the test has an executable path");
+        let exe_dir = exe.parent().expect("the test executable is in a directory");
+        let parent = exe_dir.parent().expect("the test's directory has a parent");
+
+        assert_eq!(
+            loader.candidate_paths(),
+            [
+                exe_dir.join(loader.library_name),
+                parent.join(loader.library_name)
+            ]
+        );
     }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Fix `migraphx` with `load-dynamic` loading `libonnxruntime.so` from the current directory: without `ORT_DYLIB_PATH`, speakrs now looks only in the executable's directory and its parent, so a program started in a directory that someone else can write no longer runs a library planted there. Tests that found a library in `target/` through the current directory now need `ORT_DYLIB_PATH`
+
 ## [0.8.1] - 2026-11-23
 
 - Add `DiarizationResult::speaker_centroids` and `SpeakerCentroid`, for matching speakers across recordings: each speaker label in `segments` and `exclusive_segments` gets the L2-normalised mean of the chunk embeddings clustered into it, skipping unassigned slots and non-finite embeddings, with the number of embeddings averaged and the speaker's speech seconds in `segments`. Only labels in `segments` get a centroid, and one gets none when no finite embedding went into its cluster or its embeddings average to zero
