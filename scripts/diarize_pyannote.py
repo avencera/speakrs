@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.10"
 # dependencies = [
-#     "pyannote.audio>=3.3",
+#     "pyannote.audio>=4.0.3",
 #     "torch>=2.6",
 #     "torchaudio>=2.6",
 #     "soundfile>=0.12",
@@ -159,7 +159,10 @@ def main() -> None:
     )
 
     pipeline = Pipeline.from_pretrained(
-        "pyannote/speaker-diarization-community-1", token=token
+        "pyannote/speaker-diarization-community-1",
+        # loading the pipeline unpickles its checkpoints, so load only this commit
+        revision="3533c8cf8e369892e6b79ff1bf80f7b0286a54ee",
+        token=token,
     )
     assert pipeline is not None
     pipeline.to(device)

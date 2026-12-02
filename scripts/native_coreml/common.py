@@ -14,6 +14,8 @@ from torchaudio.compliance.kaldi import get_mel_banks
 os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
 
 PIPELINE_ID = "pyannote/speaker-diarization-community-1"
+# loading the pipeline unpickles its checkpoints, so load only this commit
+PIPELINE_REVISION = "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee"
 SEGMENTATION_SAMPLES = 160_000
 SEGMENTATION_FRAMES = 589
 FBANK_FRAMES = 998
@@ -46,19 +48,9 @@ def hf_token() -> str | None:
 def load_pipeline() -> Any:
     from pyannote.audio import Pipeline
 
-    from_pretrained: Any = Pipeline.from_pretrained
-    token = hf_token()
-    if token:
-        try:
-            pipeline = from_pretrained(PIPELINE_ID, token=token)
-        except TypeError:
-            try:
-                legacy_kwargs: dict[str, Any] = {"use_auth_token": token}
-                pipeline = from_pretrained(PIPELINE_ID, **legacy_kwargs)
-            except TypeError:
-                pipeline = from_pretrained(PIPELINE_ID)
-    else:
-        pipeline = from_pretrained(PIPELINE_ID)
+    pipeline = Pipeline.from_pretrained(
+        PIPELINE_ID, revision=PIPELINE_REVISION, token=hf_token()
+    )
     assert pipeline is not None
     pipeline.to(torch.device("cpu"))
     return pipeline
